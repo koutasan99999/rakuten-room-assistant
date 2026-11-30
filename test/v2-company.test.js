@@ -98,7 +98,8 @@ test('実証1・2・5：社長が何も指示しなくても仕事が始まり�
 test('実証3：画像の予算が足りないときは表紙画像なしで届けず、画像待ちで保存する（描き直しの回数に数えない）。予算が戻ると表紙を描いて届ける（2026-11-18 表紙の無いものは完成品ではない）。各社員は1回の実行で決まった工程数まで', async () => {
   mock = fetchMock();
   const kv = await resumedKv();
-  await kv.incrFloat(`budget:image:yen:${today()}`, 500); // 今日の画像の目安は使い切り
+  // 画像の予算は使い切り（今日190円・今月190円＝次の1枚で月200円を超える）。今日の目安は月末の日には月の上限より大きくなるため、月の上限で止める（日付で結果が変わらない：2026-11-30）
+  await kv.incrFloat(`budget:image:yen:${today()}`, 190); await kv.incrFloat(`budget:image:month:${today().slice(0, 7)}`, 190);
   await kv.setJson(V.V2_KEYS.trial, { start: new Date(Date.now() - 20 * 86400000).toISOString(), end: new Date(Date.now() - 6 * 86400000).toISOString(), cap: 1000, base: { month: today().slice(0, 7), spent: 0 } }); // 試験運用のあと（通常の上限）
   const env = { ...ENV, IMAGE_DAILY_COUNT: '1' };
   const all = [];
@@ -114,7 +115,7 @@ test('実証3：画像の予算が足りないときは表紙画像なしで届�
   const w = (await kv.getJson(V.V2_KEYS.cases)).find((c) => c.wait && c.wait.kind === 'image');
   assert.ok(w); assert.equal(w.data.imageRounds || 0, 0, '予算待ちは描き直しの回数に数えない');
   // 次の日（予算が戻った）：続きを描いて、表紙つきで届ける
-  await kv.del(`budget:image:yen:${today()}`);
+  await kv.del(`budget:image:yen:${today()}`); await kv.del(`budget:image:month:${today().slice(0, 7)}`);
   const steps = await untilDelivered(kv, env);
   assert.ok(steps.some((x) => x.endsWith(':deliver')), steps.join(' / '));
   assert.equal(mock.calls.images.length, 1);

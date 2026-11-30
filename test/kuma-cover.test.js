@@ -85,8 +85,9 @@ test('画像の生成（2026-11-16）：1日の枚数は固定しない。月200
   const kv = memoryKv();
   let calls = fake();
   let last = null;
-  for (let i = 0; i < 12; i++) { last = await C.imageStep({ kv, env: ENV, origin: ORIGIN, scene: SCENE, item: ITEM }); if (last.skip) break; }
-  assert.match(last.skip, /今日の画像の目安（[0-9.]+円：月の残りを月末まで配分）/);
+  for (let i = 0; i < 30; i++) { last = await C.imageStep({ kv, env: ENV, origin: ORIGIN, scene: SCENE, item: ITEM }); if (last.skip) break; }
+  // 月末の日は「月の残り÷1日×3」で今日の目安が月の上限より大きくなるため、先に月200円の上限で止まる（2026-11-30 に判明した日付で変わる試験）
+  assert.match(last.skip, /今日の画像の目安（[0-9.]+円：月の残りを月末まで配分）|今月の画像の費用が上限（200円）/);
   assert.ok(calls.images.length >= 1, '固定の1日1枚ではなく、目安の範囲で描ける');
   const sp = await imageSpent(kv);
   assert.ok(sp.month <= 200 && sp.dayYen <= imageDayAllowance(imageLimits(ENV), sp) + 20, '今日の目安を大きく超えない');
@@ -207,11 +208,12 @@ test('表紙画像待ち：使い方を商品データで確かめられない�
 
 test('制作ライン：画像の上限に達していたら、画像を作らずに「表紙画像待ち」で保存する（理由を残す）', async () => {
   const kv = memoryKv();
-  await kv.incrFloat(`budget:image:yen:${new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10)}`, 500);
+  // 画像の予算は使い切り（今日190円・今月190円）。月末の日は今日の目安が月の上限より大きいので、月の上限で止まる（日付で結果が変わらない：2026-11-30）
+  await kv.incrFloat(`budget:image:yen:${new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10)}`, 190); await kv.incrFloat(`budget:image:month:${new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 7)}`, 190);
   const { steps, calls, prod } = await runCover(kv);
   assert.deepEqual(steps, ['scene:true', 'image:true:done']);
   assert.equal(calls.images.length, 0);
-  assert.equal(prod.result, 'cover_wait'); assert.match(prod.why, /今日の画像の目安/);
+  assert.equal(prod.result, 'cover_wait'); assert.match(prod.why, /今日の画像の目安|今月の画像の費用が上限/);
   assert.equal((await coverWaitList(kv)).length, 1);
 });
 
