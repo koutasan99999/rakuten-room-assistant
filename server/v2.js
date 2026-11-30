@@ -31,6 +31,8 @@ export default async function handler(req, res, env = process.env) {
   if (!kv) return send(res, 200, { configured: false, error: 'サーバーの保存場所が未接続です' });
   const body = await readBody(req);
   const action = String(body.action || 'state');
+  // 社長の操作（読むだけの操作以外）があれば、定期実行の休止を解く（2026-11-30）
+  if (!['state', 'set', 'posts', 'productNumbers'].includes(action)) await kv.del(V.V2_KEYS.idle).catch(() => {});
   try {
     if (action === 'state') return send(res, 200, { configured: true, ...(await V.officeState(kv, env, { light: body.light === true })) });
     if (action === 'set') { const s = await V.getSet(kv, body.id); return s ? send(res, 200, { set: s }) : send(res, 404, { error: 'その完成品はありません' }); }
