@@ -4,7 +4,7 @@
 // 合言葉（APP_PASSCODE）が必須（未設定なら断る）。保存場所が未接続なら「未接続」と返す（端末の記録だけで今までどおり動く）。
 import crypto from 'node:crypto';
 import { send, readBody } from '../lib/http.js';
-import { kvFrom } from '../lib/kv.js';
+import { kvFrom, kvHost } from '../lib/kv.js';
 import * as S from '../lib/store.js';
 import { maskSecrets } from '../lib/ai.js';
 
@@ -46,6 +46,7 @@ export default async function handler(req, res, env = process.env) {
   } catch (e) {
     if (e instanceof S.ConflictError) return send(res, 409, { configured: true, conflict: true, error: e.message, current: e.current });
     if (e instanceof S.StateError) return send(res, 400, { configured: true, error: e.message });
+    if (e && e.unavailable) return send(res, 503, { configured: true, storageDown: true, error: `サーバーの保存場所（Upstash）が使えません。${maskSecrets(String(e.message)).slice(0, 200)}。Upstash の画面で上限・接続先（${kvHost(env) || '未設定'}）・トークンを確認してください。端末の記録は消えていません。` });
     return send(res, 500, { configured: true, error: maskSecrets(String(e && e.message || e)).slice(0, 300) });
   }
 }
